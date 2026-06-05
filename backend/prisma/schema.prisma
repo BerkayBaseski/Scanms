@@ -1,0 +1,139 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  ADMIN
+  STUDENT
+  TEACHER
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum AnnouncementType {
+  EXAM
+  EVENT
+  FOOD_MENU
+  LIBRARY
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum NotificationStatus {
+  SENT
+  FAILED
+}
+
+enum LogLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+// ============================================================
+// MODELS
+// ============================================================
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(150)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         Role     @default(STUDENT)
+  phone        String?  @db.VarChar(20)
+  deviceToken  String?  @map("device_token") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  // Relations
+  preferences   NotificationPreference[]
+  notifications Notification[]
+  announcements Announcement[]
+
+  @@map("users")
+}
+
+model NotificationPreference {
+  id      Int                 @id @default(autoincrement())
+  userId  Int                 @map("user_id")
+  channel NotificationChannel
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel])
+  @@index([userId])
+  @@map("notification_preferences")
+}
+
+model Announcement {
+  id           Int                @id @default(autoincrement())
+  title        String             @db.VarChar(200)
+  description  String             @db.Text
+  type         AnnouncementType
+  status       AnnouncementStatus @default(DRAFT)
+  extraData    Json?              @map("extra_data")
+  affectedRoles Json             @map("affected_roles")
+  createdById  Int                @map("created_by")
+  publishedAt  DateTime?          @map("published_at")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  channels     Json?              @map("channels")
+
+  // Relations
+  createdBy     User           @relation(fields: [createdById], references: [id])
+  notifications Notification[]
+
+  @@index([status])
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+model Notification {
+  id             Int                 @id @default(autoincrement())
+  userId         Int                 @map("user_id")
+  announcementId Int                 @map("announcement_id")
+  channel        NotificationChannel
+  message        String              @db.Text
+  status         NotificationStatus  @default(SENT)
+  isRead         Boolean             @default(false) @map("is_read")
+  sentAt         DateTime            @default(now()) @map("sent_at")
+
+  // Relations
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([announcementId])
+  @@index([sentAt])
+  @@map("notifications")
+}
+
+model SystemLog {
+  id        Int      @id @default(autoincrement())
+  level     LogLevel
+  message   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([level])
+  @@map("system_logs")
+}
